@@ -1,846 +1,381 @@
-<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>文獻計量學分析工具</title>
-
-  <!-- ECharts 圖表庫 -->
-  <script src="https://cdn.jsdelivr.net/npm/echarts@5.4.3/dist/echarts.min.js"></script>
-  <!-- D3.js 用於 Three-Field Plot 桑基圖 -->
-  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
-  <!-- wordcloud2.js 詞雲 -->
-  <script src="https://cdn.jsdelivr.net/npm/wordcloud@1.2.2/src/wordcloud2.js"></script>
-  <!-- Papa Parse 用於 CSV 導出 -->
-  <script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
-
-  <style>
-    /* ===== 全局重置 ===== */
-    *, *::before, *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    :root {
-      --primary: #2563eb;
-      --primary-dark: #1d4ed8;
-      --primary-light: #eff6ff;
-      --success: #16a34a;
-      --warning: #d97706;
-      --danger: #dc2626;
-      --gray-50: #f9fafb;
-      --gray-100: #f3f4f6;
-      --gray-200: #e5e7eb;
-      --gray-300: #d1d5db;
-      --gray-400: #9ca3af;
-      --gray-500: #6b7280;
-      --gray-600: #4b5563;
-      --gray-700: #374151;
-      --gray-800: #1f2937;
-      --gray-900: #111827;
-      --radius: 8px;
-      --shadow: 0 1px 3px rgba(0,0,0,0.1), 0 1px 2px rgba(0,0,0,0.06);
-      --shadow-md: 0 4px 6px rgba(0,0,0,0.07), 0 2px 4px rgba(0,0,0,0.06);
-    }
-
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
-                   "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
-      background: var(--gray-50);
-      color: var(--gray-800);
-      line-height: 1.6;
-      min-height: 100vh;
-    }
-
-    /* ===== 頂部導航 ===== */
-    .navbar {
-      background: #fff;
-      border-bottom: 1px solid var(--gray-200);
-      padding: 0 24px;
-      height: 56px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      position: sticky;
-      top: 0;
-      z-index: 100;
-      box-shadow: var(--shadow);
-    }
-
-    .navbar-brand {
-      font-size: 18px;
-      font-weight: 700;
-      color: var(--primary);
-      letter-spacing: -0.3px;
-    }
-
-    .navbar-brand span {
-      color: var(--gray-600);
-      font-weight: 400;
-      font-size: 13px;
-      margin-left: 8px;
-    }
-
-    /* ===== 主體佈局 ===== */
-    .container {
-      max-width: 1400px;
-      margin: 0 auto;
-      padding: 24px;
-    }
-
-    /* ===== 檢索面板 ===== */
-    .search-panel {
-      background: #fff;
-      border-radius: var(--radius);
-      border: 1px solid var(--gray-200);
-      padding: 24px;
-      margin-bottom: 24px;
-      box-shadow: var(--shadow);
-    }
-
-    .search-panel h2 {
-      font-size: 15px;
-      font-weight: 600;
-      color: var(--gray-700);
-      margin-bottom: 16px;
-    }
-
-    .search-row {
-      display: flex;
-      gap: 12px;
-      align-items: flex-start;
-    }
-
-    .search-textarea {
-      flex: 1;
-      min-height: 100px;
-      padding: 10px 14px;
-      border: 1px solid var(--gray-300);
-      border-radius: var(--radius);
-      font-size: 14px;
-      font-family: "SF Mono", "Fira Code", "Consolas", monospace;
-      resize: vertical;
-      transition: border-color 0.15s;
-      color: var(--gray-800);
-      line-height: 1.5;
-    }
-
-    .search-textarea:focus {
-      outline: none;
-      border-color: var(--primary);
-      box-shadow: 0 0 0 3px rgba(37,99,235,0.1);
-    }
-
-    .search-textarea::placeholder {
-      color: var(--gray-400);
-      font-family: -apple-system, sans-serif;
-    }
-
-    .search-options {
-      display: flex;
-      gap: 16px;
-      margin-top: 12px;
-      align-items: center;
-      flex-wrap: wrap;
-    }
-
-    .option-group {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .option-group label {
-      font-size: 13px;
-      color: var(--gray-600);
-      white-space: nowrap;
-    }
-
-    .option-group select,
-    .option-group input[type="number"] {
-      padding: 5px 10px;
-      border: 1px solid var(--gray-300);
-      border-radius: 6px;
-      font-size: 13px;
-      color: var(--gray-700);
-      background: #fff;
-    }
-
-    .option-group input[type="number"] {
-      width: 90px;
-    }
-
-    .btn {
-      padding: 9px 20px;
-      border-radius: var(--radius);
-      font-size: 14px;
-      font-weight: 500;
-      cursor: pointer;
-      border: none;
-      transition: all 0.15s;
-      white-space: nowrap;
-    }
-
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-    }
-
-    .btn-primary:hover {
-      background: var(--primary-dark);
-    }
-
-    .btn-primary:disabled {
-      background: var(--gray-300);
-      cursor: not-allowed;
-    }
-
-    .btn-secondary {
-      background: var(--gray-100);
-      color: var(--gray-700);
-      border: 1px solid var(--gray-300);
-    }
-
-    .btn-secondary:hover {
-      background: var(--gray-200);
-    }
-
-    /* ===== 進度條 ===== */
-    .progress-wrap {
-      display: none;
-      margin-top: 16px;
-    }
-
-    .progress-wrap.active {
-      display: block;
-    }
-
-    .progress-info {
-      display: flex;
-      justify-content: space-between;
-      font-size: 12px;
-      color: var(--gray-500);
-      margin-bottom: 6px;
-    }
-
-    .progress-bar-bg {
-      height: 6px;
-      background: var(--gray-200);
-      border-radius: 999px;
-      overflow: hidden;
-    }
-
-    .progress-bar-fill {
-      height: 100%;
-      background: var(--primary);
-      border-radius: 999px;
-      transition: width 0.3s ease;
-      width: 0%;
-    }
-
-    /* ===== 統計摘要卡片 ===== */
-    .summary-cards {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-
-    .summary-card {
-      background: #fff;
-      border-radius: var(--radius);
-      border: 1px solid var(--gray-200);
-      padding: 16px 20px;
-      box-shadow: var(--shadow);
-    }
-
-    .summary-card .label {
-      font-size: 12px;
-      color: var(--gray-500);
-      margin-bottom: 4px;
-    }
-
-    .summary-card .value {
-      font-size: 26px;
-      font-weight: 700;
-      color: var(--gray-900);
-      line-height: 1.2;
-    }
-
-    .summary-card .sub {
-      font-size: 12px;
-      color: var(--gray-400);
-      margin-top: 2px;
-    }
-
-    /* ===== 標籤導航 ===== */
-    .tabs-nav {
-      display: flex;
-      gap: 4px;
-      border-bottom: 1px solid var(--gray-200);
-      margin-bottom: 24px;
-      overflow-x: auto;
-      padding-bottom: 1px;
-    }
-
-    .tab-btn {
-      padding: 8px 16px;
-      border: none;
-      background: none;
-      font-size: 13px;
-      color: var(--gray-500);
-      cursor: pointer;
-      border-bottom: 2px solid transparent;
-      margin-bottom: -1px;
-      white-space: nowrap;
-      transition: all 0.15s;
-      border-radius: 6px 6px 0 0;
-    }
-
-    .tab-btn:hover {
-      color: var(--gray-700);
-      background: var(--gray-100);
-    }
-
-    .tab-btn.active {
-      color: var(--primary);
-      border-bottom-color: var(--primary);
-      font-weight: 600;
-    }
-
-    .tab-panel {
-      display: none;
-    }
-
-    .tab-panel.active {
-      display: block;
-    }
-
-    /* ===== 圖表卡片 ===== */
-    .chart-grid {
-      display: grid;
-      gap: 20px;
-    }
-
-    .chart-grid-2 {
-      grid-template-columns: repeat(auto-fit, minmax(560px, 1fr));
-    }
-
-    .chart-grid-1 {
-      grid-template-columns: 1fr;
-    }
-
-    .chart-card {
-      background: #fff;
-      border-radius: var(--radius);
-      border: 1px solid var(--gray-200);
-      padding: 20px;
-      box-shadow: var(--shadow);
-    }
-
-    .chart-card-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 16px;
-    }
-
-    .chart-card-title {
-      font-size: 14px;
-      font-weight: 600;
-      color: var(--gray-700);
-    }
-
-    .chart-card-actions {
-      display: flex;
-      gap: 8px;
-    }
-
-    .btn-icon {
-      padding: 4px 10px;
-      font-size: 12px;
-      border-radius: 5px;
-      background: var(--gray-100);
-      border: 1px solid var(--gray-200);
-      color: var(--gray-600);
-      cursor: pointer;
-      transition: all 0.15s;
-    }
-
-    .btn-icon:hover {
-      background: var(--gray-200);
-    }
-
-    .chart-container {
-      width: 100%;
-    }
-
-    /* ===== 表格 ===== */
-    .table-wrap {
-      overflow-x: auto;
-    }
-
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      font-size: 13px;
-    }
-
-    th {
-      background: var(--gray-50);
-      color: var(--gray-600);
-      font-weight: 600;
-      padding: 10px 14px;
-      text-align: left;
-      border-bottom: 1px solid var(--gray-200);
-      white-space: nowrap;
-    }
-
-    td {
-      padding: 9px 14px;
-      border-bottom: 1px solid var(--gray-100);
-      color: var(--gray-700);
-    }
-
-    tr:last-child td {
-      border-bottom: none;
-    }
-
-    tr:hover td {
-      background: var(--gray-50);
-    }
-
-    /* ===== 空狀態 ===== */
-    .empty-state {
-      text-align: center;
-      padding: 60px 20px;
-      color: var(--gray-400);
-    }
-
-    .empty-state .icon {
-      font-size: 48px;
-      margin-bottom: 12px;
-    }
-
-    .empty-state p {
-      font-size: 14px;
-    }
-
-    /* ===== 錯誤提示 ===== */
-    .alert {
-      padding: 12px 16px;
-      border-radius: var(--radius);
-      font-size: 13px;
-      margin-top: 12px;
-      display: none;
-    }
-
-    .alert.active {
-      display: block;
-    }
-
-    .alert-error {
-      background: #fef2f2;
-      border: 1px solid #fecaca;
-      color: var(--danger);
-    }
-
-    .alert-info {
-      background: var(--primary-light);
-      border: 1px solid #bfdbfe;
-      color: var(--primary);
-    }
-
-    /* ===== 響應式 ===== */
-    @media (max-width: 768px) {
-      .container { padding: 12px; }
-      .chart-grid-2 { grid-template-columns: 1fr; }
-      .search-row { flex-direction: column; }
-      .summary-cards { grid-template-columns: repeat(2, 1fr); }
-    }
-  </style>
-</head>
-<body>
-
-<!-- 頂部導航 -->
-<nav class="navbar">
-  <div class="navbar-brand">
-    📊 文獻計量學分析工具
-    <span>PubMed · OpenAlex</span>
-  </div>
-  <div style="display:flex;gap:8px;">
-    <button class="btn btn-secondary" id="btn-export-report" style="display:none;">
-      導出報告
-    </button>
-    <button class="btn btn-secondary" id="btn-clear" style="display:none;">
-      清除結果
-    </button>
-  </div>
-</nav>
-
-<!-- 主體 -->
-<div class="container">
-
-  <!-- 檢索面板 -->
-  <div class="search-panel">
-    <h2>檢索條件</h2>
-    <div class="search-row">
-      <textarea
-        class="search-textarea"
-        id="query-input"
-        placeholder='輸入 PubMed 高級檢索式，例如：
-("machine learning"[Title/Abstract] OR "deep learning"[Title/Abstract]) AND "cancer"[MeSH Terms] AND ("2015"[dp] : "2024"[dp])'
-      ></textarea>
-    </div>
-    <div class="search-options">
-      <div class="option-group">
-        <label>最大獲取條數</label>
-        <input type="number" id="max-results" value="5000" min="100" max="50000" step="100" />
-      </div>
-      <div class="option-group">
-        <label>補充數據源</label>
-        <select id="extra-source">
-          <option value="openalex">OpenAlex（補充交叉學科）</option>
-          <option value="none">僅 PubMed</option>
-        </select>
-      </div>
-      <div style="margin-left:auto;display:flex;gap:8px;">
-        <button class="btn btn-secondary" id="btn-example">示例檢索式</button>
-        <button class="btn btn-primary" id="btn-search">開始檢索與分析</button>
-      </div>
-    </div>
-
-    <!-- 進度條 -->
-    <div class="progress-wrap" id="progress-wrap">
-      <div class="progress-info">
-        <span id="progress-label">正在初始化...</span>
-        <span id="progress-pct">0%</span>
-      </div>
-      <div class="progress-bar-bg">
-        <div class="progress-bar-fill" id="progress-fill"></div>
-      </div>
-    </div>
-
-    <!-- 錯誤提示 -->
-    <div class="alert alert-error" id="alert-error"></div>
-    <div class="alert alert-info" id="alert-info"></div>
-  </div>
-
-  <!-- 結果區域（默認隱藏） -->
-  <div id="results-area" style="display:none;">
-
-    <!-- 摘要卡片 -->
-    <div class="summary-cards" id="summary-cards"></div>
-
-    <!-- 標籤導航 -->
-    <div class="tabs-nav" id="tabs-nav">
-      <button class="tab-btn active" data-tab="tab-basic">基礎統計</button>
-      <button class="tab-btn" data-tab="tab-journal">期刊分析</button>
-      <button class="tab-btn" data-tab="tab-author">作者分析</button>
-      <button class="tab-btn" data-tab="tab-institution">機構分析</button>
-      <button class="tab-btn" data-tab="tab-country">國家分析</button>
-      <button class="tab-btn" data-tab="tab-keyword">關鍵詞分析</button>
-      <button class="tab-btn" data-tab="tab-topic">主題分析</button>
-      <button class="tab-btn" data-tab="tab-network">網絡分析</button>
-      <button class="tab-btn" data-tab="tab-cited">高被引文獻</button>
-    </div>
-
-    <!-- 基礎統計 -->
-    <div class="tab-panel active" id="tab-basic">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">年度發文量與年均被引次數</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-annual')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('annual')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-annual" style="height:320px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">Three-Field Plot</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-threefield')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-threefield" style="height:320px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 期刊分析 -->
-    <div class="tab-panel" id="tab-journal">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">期刊發文量分佈（Top 20）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-journal-dist')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('journal')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-journal-dist" style="height:420px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">期刊時間分佈熱力圖（Top 15）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-journal-time')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-journal-time" style="height:420px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 作者分析 -->
-    <div class="tab-panel" id="tab-author">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">作者發文量分佈（Top 20）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-author-dist')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('author')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-author-dist" style="height:420px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">高產作者年度產出（Top 10）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-author-time')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-author-time" style="height:420px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 機構分析 -->
-    <div class="tab-panel" id="tab-institution">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">機構發文量分佈（Top 20）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-inst-dist')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('institution')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-inst-dist" style="height:420px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">機構產出時間分佈（Top 10）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-inst-time')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-inst-time" style="height:420px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 國家分析 -->
-    <div class="tab-panel" id="tab-country">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">通信作者國家分佈</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-country-dist')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('country')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-country-dist" style="height:420px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">國家產出隨時間變化（Top 10）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-country-time')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-country-time" style="height:420px;"></div>
-        </div>
-        <div class="chart-card chart-grid-1" style="grid-column:1/-1;">
-          <div class="chart-card-header">
-            <span class="chart-card-title">最多被引國家（按總被引次數）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-country-cited')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-country-cited" style="height:320px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 關鍵詞分析 -->
-    <div class="tab-panel" id="tab-keyword">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">關鍵詞詞雲</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-wordcloud')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" style="position:relative;height:380px;">
-            <canvas id="chart-wordcloud" style="width:100%;height:100%;"></canvas>
-          </div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">關鍵詞 Treemap</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-keyword-tree')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-keyword-tree" style="height:380px;"></div>
-        </div>
-        <div class="chart-card" style="grid-column:1/-1;">
-          <div class="chart-card-header">
-            <span class="chart-card-title">關鍵詞詞頻年度變化（Top 10）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-keyword-trend')">PNG</button>
-              <button class="btn-icon" onclick="exportCSV('keyword')">CSV</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-keyword-trend" style="height:360px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 主題分析 -->
-    <div class="tab-panel" id="tab-topic">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">趨勢主題（突現關鍵詞）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-emerging')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-emerging" style="height:400px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">主題共顯網絡</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-cooccur')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-cooccur" style="height:400px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">主題演化桑基圖</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-topic-evo')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-topic-evo" style="height:400px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">主題因子分析（戰略坐標圖）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-strategic')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-strategic" style="height:400px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 網絡分析 -->
-    <div class="tab-panel" id="tab-network">
-      <div class="chart-grid chart-grid-2">
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">作者合作網絡</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-collab')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-collab" style="height:500px;"></div>
-        </div>
-        <div class="chart-card">
-          <div class="chart-card-header">
-            <span class="chart-card-title">文獻耦合聚類（作者節點）</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-coupling')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-coupling" style="height:500px;"></div>
-        </div>
-        <div class="chart-card" style="grid-column:1/-1;">
-          <div class="chart-card-header">
-            <span class="chart-card-title">文獻共引網絡</span>
-            <div class="chart-card-actions">
-              <button class="btn-icon" onclick="exportChart('chart-cocitation')">PNG</button>
-            </div>
-          </div>
-          <div class="chart-container" id="chart-cocitation" style="height:500px;"></div>
-        </div>
-      </div>
-    </div>
-
-    <!-- 高被引文獻 -->
-    <div class="tab-panel" id="tab-cited">
-      <div class="chart-card">
-        <div class="chart-card-header">
-          <span class="chart-card-title">高被引文獻（Top 50）</span>
-          <div class="chart-card-actions">
-            <button class="btn-icon" onclick="exportCSV('cited')">CSV</button>
-          </div>
-        </div>
-        <div class="table-wrap">
-          <table id="table-cited">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>標題</th>
-                <th>作者</th>
-                <th>期刊</th>
-                <th>年份</th>
-                <th>被引次數</th>
-                <th>DOI</th>
-              </tr>
-            </thead>
-            <tbody id="tbody-cited"></tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-  </div><!-- /results-area -->
-
-  <!-- 空狀態 -->
-  <div class="empty-state" id="empty-state">
-    <div class="icon">🔬</div>
-    <p>輸入 PubMed 高級檢索式，點擊「開始檢索與分析」</p>
-  </div>
-
-</div><!-- /container -->
-
-<!-- 加載各功能模塊（後續逐個添加） -->
-<script src="src/api/pubmed.js"></script>
-<script src="src/api/openalex.js"></script>
-<script src="src/analysis/basic.js"></script>
-<script src="src/analysis/keywords.js"></script>
-<script src="src/analysis/topics.js"></script>
-<script src="src/analysis/network.js"></script>
-<script src="src/charts/echarts_basic.js"></script>
-<script src="src/charts/echarts_network.js"></script>
-<script src="src/charts/threefield.js"></script>
-<script src="src/export/export.js"></script>
-<script src="src/ui/main.js"></script>
-
-</body>
-</html>
+/**
+ * main.js
+ * 檢索主流程：PubMed → OpenAlex 補充 → 分析 → Pyodide 因子分析 → 渲染
+ * 依賴：ProgressUI、SearchUI、Dashboard（需在此文件之前加載）
+ * 依賴：ComputeWorkerClient.js（Worker 通信封裝）
+ */
+
+(() => {
+
+  let currentData = null;
+  let isSearching = false;
+
+  const btnSearch       = document.getElementById('btn-search');
+  const btnExample      = document.getElementById('btn-example');
+  const btnClear        = document.getElementById('btn-clear');
+  const btnExportReport = document.getElementById('btn-export-report');
+
+  /* ============================================================
+     事件綁定
+  ============================================================ */
+
+  if (btnExample) {
+    btnExample.addEventListener('click', SearchUI.fillExample);
+  }
+
+  if (btnClear) {
+    btnClear.addEventListener('click', () => {
+      currentData = null;
+      isSearching = false;
+      SearchUI.setSearching(false);
+      ProgressUI.clearAlerts();
+      ProgressUI.hide();
+      ExportManager.setData(null);
+      Dashboard.clearAll();
+    });
+  }
+
+  if (btnExportReport) {
+    btnExportReport.addEventListener('click', () => {
+      if (currentData) ExportManager.showReport();
+    });
+  }
+
+  if (btnSearch) {
+    btnSearch.addEventListener('click', runSearch);
+  }
+
+  /* ============================================================
+     主檢索流程
+  ============================================================ */
+
+  async function runSearch() {
+    if (isSearching) return;
+
+    const query = SearchUI.getQuery();
+    if (!query) {
+      ProgressUI.showError('請輸入檢索式');
+      return;
+    }
+
+    const maxResults  = SearchUI.getMaxResults();
+    const useOpenAlex = SearchUI.getUseOpenAlex();
+
+    isSearching = true;
+    SearchUI.setSearching(true);
+    ProgressUI.clearAlerts();
+    ProgressUI.show();
+    Dashboard.showEmpty();
+
+    try {
+
+      /* ----------------------------------------------------------------
+         階段 1：PubMed 檢索
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('正在連接 PubMed…', 2);
+
+      let pubmedRecords = [];
+      let pubmedTotal   = 0;
+
+      try {
+        const pubmedResult = await PubMedAPI.search(
+          query,
+          maxResults,
+          (stage, fetched, total) => {
+            if (stage === 'esearch') {
+              ProgressUI.setProgress('PubMed 檢索式解析完成，準備獲取記錄…', 5);
+            } else {
+              ProgressUI.setProgress(
+                'PubMed 獲取中：' + fetched + ' / ' + total + ' 篇',
+                5 + (fetched / (total || 1)) * 40
+              );
+            }
+          }
+        );
+        pubmedRecords = pubmedResult.records;
+        pubmedTotal   = pubmedResult.total;
+
+        ProgressUI.showInfo(
+          'PubMed 共找到 ' + pubmedTotal + ' 篇，' +
+          '已獲取 ' + pubmedRecords.length + ' 篇' +
+          (pubmedTotal > maxResults ? '（已達設定上限）' : '') + '。'
+        );
+      } catch (e) {
+        throw new Error('PubMed 檢索失敗：' + e.message);
+      }
+
+      /* ----------------------------------------------------------------
+         階段 2：OpenAlex 補充引用數
+      ---------------------------------------------------------------- */
+      let records = pubmedRecords;
+
+      if (useOpenAlex && pubmedRecords.length > 0) {
+        ProgressUI.setProgress('正在從 OpenAlex 補充引用數據…', 48);
+
+        try {
+          records = await OpenAlexAPI.enrichRecords(
+            pubmedRecords,
+            (processed, total) => {
+              ProgressUI.setProgress(
+                'OpenAlex 補充中：' + processed + ' / ' + total + ' 篇',
+                48 + (processed / (total || 1)) * 20
+              );
+            }
+          );
+
+          /* ----------------------------------------------------------------
+             階段 3：OpenAlex 補充交叉學科文獻
+          ---------------------------------------------------------------- */
+          ProgressUI.setProgress('正在補充交叉學科文獻…', 70);
+
+          const existingDois = records.map(r => r.doi).filter(Boolean);
+          const suppMax      = Math.min(500, Math.floor(maxResults * 0.1));
+
+          const suppRecords = await OpenAlexAPI.searchSupplementary(
+            query,
+            existingDois,
+            suppMax,
+            (fetched, total) => {
+              ProgressUI.setProgress(
+                '補充交叉學科文獻：' + fetched + ' 篇',
+                70 + (fetched / (total || 1)) * 8
+              );
+            }
+          );
+
+          if (suppRecords.length > 0) {
+            records = OpenAlexAPI.mergeRecords(records, suppRecords);
+            ProgressUI.showInfo(
+              'PubMed ' + pubmedRecords.length + ' 篇 + ' +
+              'OpenAlex 補充 ' + suppRecords.length + ' 篇，' +
+              '去重後共 ' + records.length + ' 篇。'
+            );
+          }
+
+        } catch (e) {
+          // OpenAlex 失敗不阻斷主流程，僅提示
+          ProgressUI.showInfo(
+            'OpenAlex 補充失敗（' + e.message + '），' +
+            '繼續使用 PubMed 數據（引用數可能不完整）。'
+          );
+        }
+      }
+
+      /* ----------------------------------------------------------------
+         階段 4：基礎統計分析
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('正在計算基礎統計指標…', 78);
+      await tick();
+
+      const basicResult = BasicAnalysis.analyze(records);
+      if (!basicResult) throw new Error('分析失敗：文獻記錄為空');
+
+      /* ----------------------------------------------------------------
+         階段 5：關鍵詞分析（主線程同步）
+         然後把共現矩陣構建移到 Worker
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('正在分析關鍵詞與主題…', 83);
+      await tick();
+
+      const keywordResult = KeywordAnalysis.analyzeAll(records);
+
+      // 嘗試把共現矩陣構建移到 Worker（大數據集下有明顯提速）
+      if (keywordResult && keywordResult.freqMap) {
+        try {
+          const kwByDoc = records.map(r => ({
+            year: r.year,
+            keywords: [
+              ...(r.meshTerms  || []),
+              ...(r.keywords   || [])
+            ]
+            .map(k => KeywordAnalysis.normalizeKeyword(k))
+            .filter(Boolean)
+          })).filter(d => d.keywords.length > 0);
+
+          const workerCoMatrix = await ComputeWorker.buildCoMatrix(
+            kwByDoc,
+            keywordResult.freqMap,
+            100
+          );
+
+          if (workerCoMatrix) {
+            keywordResult.coMatrix = workerCoMatrix;
+          }
+        } catch (e) {
+          console.warn('Worker 共現矩陣構建失敗，使用主線程結果：', e);
+        }
+      }
+
+      /* ----------------------------------------------------------------
+         階段 5b：LDA / NMF 主題分組（TopicAnalysis，主線程）
+      ---------------------------------------------------------------- */
+      const topicResult = TopicAnalysis.analyze(records, keywordResult);
+      if (topicResult && topicResult.ldaTopics) {
+        keywordResult.ldaTopics       = topicResult.ldaTopics;
+        keywordResult.topicSimilarity = topicResult.topicSimilarity;
+      }
+
+      /* ----------------------------------------------------------------
+         階段 5c：Pyodide 真實因子分析（失敗自動回退）
+      ---------------------------------------------------------------- */
+      try {
+        ProgressUI.setProgress(
+          '正在加載因子分析引擎（首次約 10 MB，之後有緩存）…', 85
+        );
+
+        const py     = await loadPyodide();
+        const pyCode = await (await fetch('pyodide/analysis.py')).text();
+        py.runPython(pyCode);
+
+        const co = keywordResult.coMatrix;
+        if (co && co.matrix && co.keywords.length >= 4) {
+          const freqList = co.keywords.map(k => keywordResult.freqMap[k] || 1);
+
+          const payload = JSON.stringify({
+            keywords : co.keywords,
+            freq     : freqList,
+            matrix   : co.matrix
+          });
+
+          const runFA    = py.globals.get('factor_analysis');
+          const faResult = JSON.parse(runFA(payload));
+
+          if (faResult && faResult.clusters && faResult.clusters.length > 0) {
+            // 用真實 PCA + Varimax 結果覆蓋純 JS 聚類結果
+            keywordResult.strategicMap   = faResult.clusters;
+            keywordResult.factorAnalysis = {
+              nFactors          : faResult.nFactors,
+              eigenvalues       : faResult.eigenvalues,
+              varianceExplained : faResult.varianceExplained
+            };
+            ProgressUI.showInfo(
+              '主題因子分析完成：提取 ' + faResult.nFactors +
+              ' 個主題因子，累計方差解釋率 ' +
+              (faResult.varianceExplained * 100).toFixed(1) + '%。'
+            );
+          }
+        }
+      } catch (e) {
+        // Pyodide 加載失敗（本地 file:// 或網絡問題）時靜默回退
+        console.warn('Pyodide 因子分析跳過，使用內置聚類回退：', e);
+      }
+
+      /* ----------------------------------------------------------------
+         階段 6：網絡分析
+         主線程構建節點和邊，然後把 Louvain + 力導向佈局移到 Worker
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('正在構建網絡圖…', 88);
+      await tick();
+
+      const networkResult = NetworkAnalysis.analyzeAll(records);
+
+      if (networkResult) {
+        const nets = [
+          { key: 'collab',     label: '作者合作' },
+          { key: 'coupling',   label: '文獻耦合' },
+          { key: 'coCitation', label: '文獻共引' }
+        ];
+
+        for (const { key, label } of nets) {
+          const net = networkResult[key];
+          if (!net || !net.nodes || net.nodes.length === 0) continue;
+
+          ProgressUI.setProgress('Worker 計算 ' + label + ' 網絡佈局…', 89);
+
+          try {
+            // Louvain 社群檢測（Worker）
+            const communities = await ComputeWorker.louvain(net.nodes, net.edges);
+            if (communities) {
+              net.nodes.forEach(n => {
+                n.community = (communities[n.id] !== undefined)
+                  ? communities[n.id]
+                  : 0;
+              });
+            }
+
+            // 力導向佈局（Worker）
+            const layoutResult = await ComputeWorker.forceLayout(
+              net.nodes, net.edges, 800, 600, 50
+            );
+            if (layoutResult) {
+              const posMap = {};
+              layoutResult.forEach(p => { posMap[p.id] = p; });
+              net.nodes.forEach(n => {
+                if (posMap[n.id]) {
+                  n.x = posMap[n.id].x;
+                  n.y = posMap[n.id].y;
+                }
+              });
+            }
+          } catch (e) {
+            console.warn('Worker 網絡計算失敗，使用主線程結果（' + label + '）：', e);
+          }
+        }
+
+        // 為耦合網絡節點補充時間顏色（依賴 minYear/maxYear，主線程計算）
+        if (networkResult.coupling && networkResult.coupling.nodes) {
+          networkResult.coupling.nodes.forEach(n => {
+            n.yearColor = NetworkAnalysis.getYearColor(
+              n.avgYear,
+              networkResult.minYear,
+              networkResult.maxYear
+            );
+          });
+        }
+      }
+
+      /* ----------------------------------------------------------------
+         保存當前數據
+      ---------------------------------------------------------------- */
+      currentData = {
+        records,
+        basic    : basicResult,
+        keywords : keywordResult,
+        network  : networkResult,
+        query,
+        fetchedAt: new Date().toLocaleString()
+      };
+
+      ExportManager.setData(currentData);
+
+      /* ----------------------------------------------------------------
+         階段 7：渲染所有圖表
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('正在渲染圖表…', 92);
+      await tick();
+
+      Dashboard.renderAll(currentData);
+
+      /* ----------------------------------------------------------------
+         完成
+      ---------------------------------------------------------------- */
+      ProgressUI.setProgress('完成', 100);
+      await tick();
+      ProgressUI.hide();
+      Dashboard.showResults();
+
+    } catch (e) {
+      ProgressUI.hide();
+      ProgressUI.showError(e.message || '未知錯誤，請檢查網絡連接後重試');
+      Dashboard.showEmpty();
+      console.error(e);
+
+    } finally {
+      isSearching = false;
+      SearchUI.setSearching(false);
+    }
+  }
+
+  /* ============================================================
+     工具
+  ============================================================ */
+
+  /**
+   * 讓瀏覽器渲染一幀
+   * 在每個計算密集階段之間調用，避免長任務阻塞 UI 更新
+   */
+  function tick() {
+    return new Promise(resolve => setTimeout(resolve, 20));
+  }
+
+})();
