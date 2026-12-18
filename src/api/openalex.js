@@ -11,7 +11,7 @@ const OpenAlexAPI = (() => {
 
   const BASE = 'https://api.openalex.org';
   // 填入郵箱可進入 polite pool，速率更穩定（強烈建議填）
-  const EMAIL = 'your@email.com';
+  const EMAIL = 'hughietao@gmail.com';
   const BATCH_SIZE = 50;   // OpenAlex filter 每批最多 50 個 DOI
   const DELAY_MS = 200;
 
